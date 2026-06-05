@@ -1,131 +1,110 @@
-# Development Guide 
+# Development Guide
 
-This doc explains how to build and run the Online Boutique source code locally using the `skaffold` command-line tool.  
+This doc explains how to build and run Online Boutique with `skaffold`.
 
 ## Prerequisites
 
-- [Docker for Desktop](https://www.docker.com/products/docker-desktop)
-- [kubectl](https://kubernetes.io/docs/tasks/tools/) (can be installed via `gcloud components install kubectl` for Option 1 - GKE)
-- [skaffold **2.0.2+**](https://skaffold.dev/docs/install/) (latest version recommended), a tool that builds and deploys Docker images in bulk. 
-- Clone the repository.
-    ```sh
-    git clone https://github.com/GoogleCloudPlatform/microservices-demo
-    cd microservices-demo/
-    ```
-- A Google Cloud project with Google Container Registry enabled. (for Option 1 - GKE)
-- [Minikube](https://minikube.sigs.k8s.io/docs/start/) (optional for Option 2 - Local Cluster)
-- [Kind](https://kind.sigs.k8s.io/) (optional for Option 2 - Local Cluster)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop)
+- [kubectl](https://kubernetes.io/docs/tasks/tools/)
+- [skaffold 2.0.2+](https://skaffold.dev/docs/install/)
+- [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+- [eksctl](https://eksctl.io/installation/)
+- AWS credentials configured for the target account
+- Minikube or Kind for local-only development
 
-## Option 1: Google Kubernetes Engine (GKE)
+## Option 1: Amazon EKS
 
-> 💡 Recommended if you're using Google Cloud and want to try it on
-> a realistic cluster. **Note**: If your cluster has Workload Identity enabled, 
-> [see these instructions](https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity#enable)
+1. Create an EKS cluster and make sure `kubectl` points to it.
 
-1.  Create a Google Kubernetes Engine cluster and make sure `kubectl` is pointing
-    to the cluster.
+   ```sh
+   export AWS_REGION=us-east-1
 
-    ```sh
-    gcloud services enable container.googleapis.com
-    ```
+   eksctl create cluster \
+     --name online-boutique-dev \
+     --region ${AWS_REGION} \
+     --nodes 3 \
+     --node-type t3.large
 
-    ```sh
-    gcloud container clusters create-auto demo --region=us-central1
-    ```
+   kubectl get nodes
+   ```
 
-    ```
-    kubectl get nodes
-    ```
+1. Create ECR repositories for the images Skaffold builds.
 
-2.  Enable Artifact Registry (AR) on your GCP project and configure the
-    `docker` CLI to authenticate to AR:
+   ```sh
+   export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+   export ECR_REGISTRY=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
 
-    ```sh
-    gcloud services enable artifactregistry.googleapis.com
-    ```
+   for image in emailservice productcatalogservice recommendationservice shippingservice checkoutservice paymentservice currencyservice cartservice frontend adservice loadgenerator; do
+     aws ecr describe-repositories --repository-names "online-boutique/${image}" --region ${AWS_REGION} >/dev/null 2>&1 \
+       || aws ecr create-repository --repository-name "online-boutique/${image}" --region ${AWS_REGION} >/dev/null
+   done
+   ```
 
-    ```sh
-    gcloud artifacts repositories create microservices-demo \
-      --repository-format=docker \
-      --location=us \
-    ```
+1. Log Docker in to ECR.
 
-    ```sh
-    gcloud auth configure-docker -q 
-    ```
+   ```sh
+   aws ecr get-login-password --region ${AWS_REGION} \
+     | docker login --username AWS --password-stdin ${ECR_REGISTRY}
+   ```
 
-3.  In the root of this repository, run:
+1. Build, push, and deploy.
 
-    ```
-    skaffold run --default-repo=us-docker.pkg.dev/PROJECT_ID/microservices-demo
-    ```
-    
-    Where `PROJECT_ID` is replaced by your Google Cloud project ID.
+   ```sh
+   skaffold run --default-repo=${ECR_REGISTRY}/online-boutique
+   ```
 
-    This command:
+   This command builds the container images, pushes them to ECR, and applies the Kubernetes manifests.
 
-    - Builds the container images.
-    - Pushes them to AR.
-    - Applies the `./kubernetes-manifests` deploying the application to
-      Kubernetes.
+1. Find the frontend load balancer hostname.
 
-    **Troubleshooting:** If you get "No space left on device" error on Google
-    Cloud Shell, you can build the images on Google Cloud Build: [Enable the
-    Cloud Build
-    API](https://console.cloud.google.com/flows/enableapi?apiid=cloudbuild.googleapis.com),
-    then run `skaffold run -p gcb --default-repo=us-docker.pkg.dev/[PROJECT_ID]/microservices-demo` instead.
+   ```sh
+   kubectl get service frontend-external -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+   ```
 
-4.  Find the IP address of your application, then visit the application on your
-    browser to confirm installation.
+## Option 2: Local Cluster
 
-        kubectl get service frontend-external
+1. Launch a local Kubernetes cluster with one of the following tools.
 
-5.  Navigate to `http://EXTERNAL-IP` to access the web frontend.
+   For Minikube:
 
-## Option 2 - Local Cluster 
+   ```sh
+   minikube start --cpus=4 --memory 4096 --disk-size 32g
+   ```
 
-1. Launch a local Kubernetes cluster with one of the following tools:
+   For Kind:
 
-    - To launch **Minikube** (tested with Ubuntu Linux). Please, ensure that the
-       local Kubernetes cluster has at least:
-        - 4 CPUs
-        - 4.0 GiB memory
-        - 32 GB disk space
+   ```sh
+   kind create cluster
+   ```
 
-      ```shell
-      minikube start --cpus=4 --memory 4096 --disk-size 32g
-      ```
+1. Run `kubectl get nodes` to verify that you are connected to the cluster.
 
-    - To launch **Docker for Desktop** (tested with Mac/Windows). Go to Preferences:
-        - choose “Enable Kubernetes”,
-        - set CPUs to at least 3, and Memory to at least 6.0 GiB
-        - on the "Disk" tab, set at least 32 GB disk space
+1. Run `skaffold run`. The first build can take about 20 minutes.
 
-    - To launch a **Kind** cluster:
+1. Run `kubectl get pods` to verify the Pods are ready.
 
-      ```shell
-      kind create cluster
-      ```
+1. Forward a port to the frontend.
 
-2. Run `kubectl get nodes` to verify you're connected to the respective control plane.
+   ```sh
+   kubectl port-forward deployment/frontend 8080:8080
+   ```
 
-3. Run `skaffold run` (first time will be slow, it can take ~20 minutes).
-   This will build and deploy the application. If you need to rebuild the images
-   automatically as you refactor the code, run `skaffold dev` command.
+1. Navigate to `http://localhost:8080`.
 
-4. Run `kubectl get pods` to verify the Pods are ready and running.
+## Adding a New Microservice
 
-5. Run `kubectl port-forward deployment/frontend 8080:8080` to forward a port to the frontend service.
-
-6. Navigate to `localhost:8080` to access the web frontend.
-
-## Adding a new microservice
-
-In general, the set of core microservices for Online Boutique is fairly complete and unlikely to change in the future, but it can be useful to add an additional optional microservice that can be deployed to complement the core services.
-
-See the [Adding a new microservice](adding-new-microservice.md) guide for instructions on how to add a new microservice.
+See the [Adding a new microservice](adding-new-microservice.md) guide.
 
 ## Cleanup
 
-If you've deployed the application with `skaffold run` command, you can run
-`skaffold delete` to clean up the deployed resources.
+If you deployed with `skaffold run`, run:
+
+```sh
+skaffold delete
+```
+
+If you created an EKS development cluster, delete it when you are done:
+
+```sh
+eksctl delete cluster --name online-boutique-dev --region ${AWS_REGION}
+```

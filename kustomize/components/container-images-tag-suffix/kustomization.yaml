@@ -15,25 +15,25 @@
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/adservice
+- name: adservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/cartservice
+- name: cartservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/checkoutservice
+- name: checkoutservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/currencyservice
+- name: currencyservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/emailservice
+- name: emailservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/frontend
+- name: frontend
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/loadgenerator
+- name: loadgenerator
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/paymentservice
+- name: paymentservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/productcatalogservice
+- name: productcatalogservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/recommendationservice
+- name: recommendationservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/shippingservice
+- name: shippingservice
   tagSuffix: CONTAINER_IMAGES_TAG_SUFFIX

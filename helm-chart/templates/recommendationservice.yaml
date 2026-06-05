@@ -91,11 +91,11 @@ spec:
         - name: OTEL_SERVICE_NAME
           value: "{{ .Values.recommendationService.name }}"
         {{- end }}
-        {{- if .Values.googleCloudOperations.tracing }}
+        {{- if .Values.cloudOperations.tracing }}
         - name: ENABLE_TRACING
           value: "1"
         {{- end }}
-        {{- if not .Values.googleCloudOperations.profiler }}
+        {{- if not .Values.cloudOperations.profiler }}
         - name: DISABLE_PROFILER
           value: "1"
         {{- end }}

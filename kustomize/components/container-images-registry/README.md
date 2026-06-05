@@ -1,31 +1,25 @@
-# Update the container registry of the Online Boutique apps
+# Update the Container Registry for Online Boutique
 
-By default, Online Boutique's services' container images are pulled from a public container registry (`us-central1-docker.pkg.dev/google-samples/microservices-demo`). One best practice is to have these container images in your own private container registry. The Kustomize variation in this folder can help with using your own private container registry.
+Use this component when the Online Boutique images live in a private registry such as Amazon ECR.
 
 ## Change the default container registry via Kustomize
 
-To automate the deployment of Online Boutique integrated with your own container registry, you can leverage the following variation with [Kustomize](../..).
-
-From the `kustomize/` folder at the root level of this repository, execute this command:
+From the `kustomize/` folder:
 
 ```bash
-REGISTRY=my-registry # Example: us-central1-docker.pkg.dev/my-project/my-directory
+AWS_REGION=us-east-1
+AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/online-boutique"
+
 sed -i "s|CONTAINER_IMAGES_REGISTRY|${REGISTRY}|g" components/container-images-registry/kustomization.yaml
 kustomize edit add component components/container-images-registry
 ```
 
-_Note: this Kustomize component will update the container registry in the `image:` field in all `Deployments`._
+This component updates the `image:` fields in all Online Boutique Deployments.
 
-This will update the `kustomize/kustomization.yaml` file which could be similar to:
+You can render or deploy the result:
 
-```yaml
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-- base
-components:
-- components/container-images-registry
+```bash
+kubectl kustomize .
+kubectl apply -k .
 ```
-
-You can (optionally) locally render these manifests by running `kubectl kustomize .`.
-You can deploy them by running `kubectl apply -k .`.

@@ -1,15 +1,14 @@
 ## Purpose
 
-Today, the primary purpose of Online Boutique is to demonstrate:
+The primary purpose of this fork is to demonstrate Online Boutique on Amazon EKS with:
 
-* [Google Kubernetes Engine (GKE)](https://cloud.google.com/kubernetes-engine)
-* [Anthos](https://cloud.google.com/anthos)
-* [Google Cloud Operations](https://cloud.google.com/products/operations)
-* tools and technologies commonly used alongside the above products
+- Amazon EKS
+- Amazon ECR
+- Optional Amazon ElastiCache for Redis
+- Kubernetes-native deployment workflows with Skaffold, Kustomize, Helm, and Terraform
 
-while being accessible and useful to all new Kubernetes users.
+The application should remain useful to new Kubernetes users and should continue to run on local clusters such as Kind or Minikube for development.
 
 ### Why does the purpose matter?
 
-We filter and prioritize the work to be done in this repository based on the purpose defined above.
-If you wish to make changes to this repository that do not align with the above purpose, we encourage you to maintain your own fork of Online Boutique.
+We filter and prioritize repository changes based on the purpose above. Features that require cloud-specific services should stay opt-in, preferably as Kustomize components or clearly documented deployment options.

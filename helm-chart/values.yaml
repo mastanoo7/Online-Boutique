@@ -17,7 +17,7 @@
 # Declare variables to be passed into your templates.
 
 images:
-  repository: us-central1-docker.pkg.dev/google-samples/microservices-demo
+  repository: AWS_ACCOUNT_ID.dkr.ecr.AWS_REGION.amazonaws.com/online-boutique
   # Overrides the image tag whose default is the chart appVersion.
   tag: ""
 
@@ -44,10 +44,9 @@ authorizationPolicies:
 opentelemetryCollector:
   create: false
   name: opentelemetrycollector
-  # Specifies the project id for the otel collector. If set as "PROJECT_ID" (default value), an initContainer will automatically retrieve the project id value from the metadata server.
-  projectId: "PROJECT_ID"
+  config: {}
 
-googleCloudOperations:
+cloudOperations:
   profiler: false
   tracing: false
   metrics: false
@@ -119,8 +118,8 @@ frontend:
   name: frontend
   externalService: true
   cymbalBranding: false
-  # One of: local, gcp, aws, azure, onprem, alibaba. When not set, defaults to "local" unless running in GKE, otherwise auto-sets to gcp.
-  platform: local
+  # One of: local, aws, azure, onprem, alibaba.
+  platform: aws
   singleSharedSession: false
   virtualService:
     create: false
@@ -198,7 +197,7 @@ shippingService:
       memory: 128Mi
 
 cartDatabase:
-  # Specifies the type of the cartservice's database, could be either redis or spanner.
+  # Specifies the type of the cartservice's database.
   type: redis
   connectionString: "redis-cart:6379"
   inClusterRedis:
@@ -212,9 +211,3 @@ cartDatabase:
     endpointAddress: ""
     endpointPort: ""
     certificate: ""
-
-# @TODO: This service is not currently available in Helm.
-# https://github.com/GoogleCloudPlatform/microservices-demo/tree/main/kustomize/components/shopping-assistant
-shoppingAssistantService:
-  create: false
-  name: shoppingassistantservice

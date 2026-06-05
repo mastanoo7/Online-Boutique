@@ -12,89 +12,140 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Definition of local variables
 locals {
-  base_apis = [
-    "container.googleapis.com",
-    "monitoring.googleapis.com",
-    "cloudtrace.googleapis.com",
-    "cloudprofiler.googleapis.com"
-  ]
-  memorystore_apis = ["redis.googleapis.com"]
-  cluster_name     = google_container_cluster.my_cluster.name
+  cluster_name = var.name
+
+  tags = {
+    Application = "online-boutique"
+    ManagedBy   = "terraform"
+  }
 }
 
-# Enable Google Cloud APIs
-module "enable_google_apis" {
-  source  = "terraform-google-modules/project-factory/google//modules/project_services"
-  version = "~> 18.0"
-
-  project_id                  = var.gcp_project_id
-  disable_services_on_destroy = false
-
-  # activate_apis is the set of base_apis and the APIs required by user-configured deployment options
-  activate_apis = concat(local.base_apis, var.memorystore ? local.memorystore_apis : [])
+data "aws_availability_zones" "available" {
+  state = "available"
 }
 
-# Create GKE cluster
-resource "google_container_cluster" "my_cluster" {
+module "vpc" {
+  source  = "terraform-aws-modules/vpc/aws"
+  version = "~> 5.0"
 
-  name     = var.name
-  location = var.region
+  name = "${local.cluster_name}-vpc"
+  cidr = var.vpc_cidr
 
-  # Enable autopilot for this cluster
-  enable_autopilot = true
+  azs             = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  private_subnets = [for index in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, index)]
+  public_subnets  = [for index in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, index + 8)]
 
-  # Set an empty ip_allocation_policy to allow autopilot cluster to spin up correctly
-  ip_allocation_policy {
+  enable_dns_hostnames = true
+  enable_dns_support   = true
+  enable_nat_gateway   = true
+  single_nat_gateway   = true
+
+  public_subnet_tags = {
+    "kubernetes.io/cluster/${local.cluster_name}" = "shared"
+    "kubernetes.io/role/elb"                      = "1"
   }
 
-  # Avoid setting deletion_protection to false
-  # until you're ready (and certain you want) to destroy the cluster.
-  # deletion_protection = false
+  private_subnet_tags = {
+    "kubernetes.io/cluster/${local.cluster_name}" = "shared"
+    "kubernetes.io/role/internal-elb"             = "1"
+  }
 
-  depends_on = [
-    module.enable_google_apis
-  ]
+  tags = local.tags
 }
 
-# Get credentials for cluster
-module "gcloud" {
-  source  = "terraform-google-modules/gcloud/google"
-  version = "~> 4.0"
+module "eks" {
+  source  = "terraform-aws-modules/eks/aws"
+  version = "~> 20.0"
 
-  platform              = "linux"
-  additional_components = ["kubectl", "beta"]
+  cluster_name    = local.cluster_name
+  cluster_version = var.cluster_version
 
-  create_cmd_entrypoint = "gcloud"
-  # Module does not support explicit dependency
-  # Enforce implicit dependency through use of local variable
-  create_cmd_body = "container clusters get-credentials ${local.cluster_name} --zone=${var.region} --project=${var.gcp_project_id}"
+  cluster_endpoint_public_access = true
+
+  enable_cluster_creator_admin_permissions = true
+
+  vpc_id     = module.vpc.vpc_id
+  subnet_ids = module.vpc.private_subnets
+
+  cluster_addons = {
+    coredns                = {}
+    kube-proxy             = {}
+    vpc-cni                = {}
+    eks-pod-identity-agent = {}
+  }
+
+  eks_managed_node_groups = {
+    default = {
+      name = "${local.cluster_name}-default"
+
+      instance_types = var.node_instance_types
+      capacity_type  = "ON_DEMAND"
+
+      min_size     = var.node_min_size
+      max_size     = var.node_max_size
+      desired_size = var.node_desired_size
+    }
+  }
+
+  tags = local.tags
 }
 
-# Apply YAML kubernetes-manifest configurations
-resource "null_resource" "apply_deployment" {
+resource "null_resource" "update_kubeconfig" {
+  triggers = {
+    cluster_name     = module.eks.cluster_name
+    cluster_endpoint = module.eks.cluster_endpoint
+    region           = var.aws_region
+  }
+
   provisioner "local-exec" {
     interpreter = ["bash", "-exc"]
-    command     = "kubectl apply -k ${var.filepath_manifest} -n ${var.namespace}"
+    command     = "aws eks update-kubeconfig --name ${module.eks.cluster_name} --region ${var.aws_region}"
   }
 
   depends_on = [
-    module.gcloud
+    module.eks
   ]
 }
 
-# Wait condition for all Pods to be ready before finishing
-resource "null_resource" "wait_conditions" {
+resource "null_resource" "apply_deployment" {
+  count = var.deploy_application ? 1 : 0
+
+  triggers = {
+    cluster_name      = module.eks.cluster_name
+    manifest_path     = var.filepath_manifest
+    namespace         = var.namespace
+    elasticache       = tostring(var.elasticache)
+    elasticache_ready = var.elasticache ? aws_elasticache_cluster.redis_cart[0].cache_nodes[0].address : ""
+  }
+
   provisioner "local-exec" {
     interpreter = ["bash", "-exc"]
     command     = <<-EOT
-    kubectl wait --for=condition=AVAILABLE apiservice/v1beta1.metrics.k8s.io --timeout=180s
-    kubectl wait --for=condition=ready pods --all -n ${var.namespace} --timeout=280s
+    kubectl create namespace ${var.namespace} --dry-run=client -o yaml | kubectl apply -f -
+    kubectl apply -k ${var.filepath_manifest} -n ${var.namespace}
     EOT
   }
 
   depends_on = [
-    resource.null_resource.apply_deployment
+    null_resource.update_kubeconfig,
+    null_resource.kustomization_update
+  ]
+}
+
+resource "null_resource" "wait_conditions" {
+  count = var.deploy_application ? 1 : 0
+
+  triggers = {
+    deployment = null_resource.apply_deployment[0].id
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["bash", "-exc"]
+    command     = "kubectl wait --for=condition=ready pods --all -n ${var.namespace} --timeout=600s"
+  }
+
+  depends_on = [
+    null_resource.apply_deployment
   ]
 }

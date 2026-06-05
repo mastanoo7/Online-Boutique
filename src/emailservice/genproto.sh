@@ -14,8 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# [START gke_emailservice_genproto]
+# [START eks_emailservice_genproto]
 
 python -m grpc_tools.protoc -I../../protos --python_out=. --grpc_python_out=. ../../protos/demo.proto
 
-# [END gke_emailservice_genproto]
+# [END eks_emailservice_genproto]

@@ -491,8 +491,7 @@ similar to that of the hot-products-row.
 .aws-platform,
 .onprem-platform,
 .azure-platform,
-.alibaba-platform,
-.gcp-platform {
+.alibaba-platform {
   position: fixed;
   top: 0;
   left: 0;
@@ -512,12 +511,6 @@ similar to that of the hot-products-row.
 .onprem-platform .platform-flag {
   background-color: #34A853;
 }
-
-.gcp-platform,
-.gcp-platform .platform-flag {
-  background-color: #4285f4;
-}
-
 
 .azure-platform,
 .azure-platform .platform-flag {

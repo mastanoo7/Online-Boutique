@@ -1,67 +1,35 @@
-# Integrate Online Boutique with Memorystore (Redis)
+# Integrate Online Boutique with Amazon ElastiCache for Redis
 
-By default the `cartservice` app is serializing the data in an in-cluster Redis database. Using a database outside your GKE cluster could bring more resiliency and more security with a managed service like Google Cloud Memorystore (Redis).
+By default, `cartservice` stores cart data in an in-cluster Redis database. On EKS, you can replace that Redis Deployment with Amazon ElastiCache for Redis.
 
-![Architecture diagram with Memorystore](/docs/img/memorystore.png)
+## Provision ElastiCache with Terraform
 
-## Provision a Memorystore (Redis) instance
+The Terraform configuration in `/terraform` can provision ElastiCache alongside the EKS cluster:
 
-Important notes:
-
-- You can connect to a Memorystore (Redis) instance from GKE clusters that are in the same region and use the same network as your instance.
-- You cannot connect to a Memorystore (Redis) instance from a GKE cluster without VPC-native/IP aliasing enabled.
-
-To provision a Memorystore (Redis) instance you can follow the following instructions:
-
-```bash
-ZONE="<your-GCP-zone>"
-REGION="<your-GCP-region>"
-
-gcloud services enable redis.googleapis.com
-
-gcloud redis instances create redis-cart \
-    --size=1 \
-    --region=${REGION} \
-    --zone=${ZONE} \
-    --redis-version=redis_7_0
+```hcl
+elasticache = true
 ```
 
-_Note: You can also find in this repository the Terraform script to provision the Memorystore (Redis) instance alongside the GKE cluster, more information [here](/terraform)._
+When `elasticache` is enabled, Terraform updates this component with the ElastiCache endpoint, adds the component to the top-level Kustomize deployment, and removes the in-cluster `redis-cart` Deployment and Service.
 
-## Deploy Online Boutique connected to a Memorystore (Redis) instance
+## Use this component manually
 
-To automate the deployment of Online Boutique integrated with Memorystore (Redis) you can leverage the following variation with [Kustomize](../..).
-
-From the `kustomize/` folder at the root level of this repository, execute this command:
+From the `kustomize/` folder at the root of this repository, add the component:
 
 ```bash
 kustomize edit add component components/memorystore
 ```
 
-_Note: this Kustomize component will also remove the `redis-cart` `Deployment` and `Service` not used anymore._
-
-This will update the `kustomize/kustomization.yaml` file which could be similar to:
-
-```yaml
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-- base
-components:
-- components/memorystore
-```
-
-Update current Kustomize manifest to target this Memorystore (Redis) instance.
+Update the placeholder with your Redis endpoint:
 
 ```bash
-REDIS_IP=$(gcloud redis instances describe redis-cart --region=${REGION} --format='get(host)')
-REDIS_PORT=$(gcloud redis instances describe redis-cart --region=${REGION} --format='get(port)')
-sed -i "s/REDIS_CONNECTION_STRING/${REDIS_IP}:${REDIS_PORT}/g" components/memorystore/kustomization.yaml
+REDIS_ENDPOINT="<elasticache-primary-endpoint>:6379"
+sed -i "s/REDIS_CONNECTION_STRING/${REDIS_ENDPOINT}/g" components/memorystore/kustomization.yaml
 ```
 
-You can locally render these manifests by running `kubectl kustomize .` as well as deploying them by running `kubectl apply -k .`.
+Render or deploy the manifests:
 
-## Resources
-
-- [Connecting to a Redis instance from a Google Kubernetes Engine cluster](https://cloud.google.com/memorystore/docs/redis/connect-redis-instance-gke)
-- [Seamlessly encrypt traffic from any apps in your Mesh to Memorystore (Redis)](https://medium.com/google-cloud/64b71969318d)
+```bash
+kubectl kustomize .
+kubectl apply -k .
+```

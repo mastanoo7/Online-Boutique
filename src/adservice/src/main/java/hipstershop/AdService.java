@@ -212,7 +212,7 @@ public final class AdService {
       return;
     }
     logger.info("Tracing enabled but temporarily unavailable");
-    logger.info("See https://github.com/GoogleCloudPlatform/microservices-demo/issues/422 for more info.");
+    logger.info("Set DISABLE_TRACING=1 to skip tracing initialization.");
 
     // TODO(arbrown) Implement OpenTelemetry tracing
     

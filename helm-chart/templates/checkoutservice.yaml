@@ -98,11 +98,11 @@ spec:
         - name: OTEL_SERVICE_NAME
           value: "{{ .Values.checkoutService.name }}"
         {{- end }}
-        {{- if .Values.googleCloudOperations.tracing }}
+        {{- if .Values.cloudOperations.tracing }}
         - name: ENABLE_TRACING
           value: "1"
         {{- end }}
-        {{- if .Values.googleCloudOperations.profiler }}
+        {{- if .Values.cloudOperations.profiler }}
         - name: ENABLE_PROFILER
           value: "1"
         {{- end }}

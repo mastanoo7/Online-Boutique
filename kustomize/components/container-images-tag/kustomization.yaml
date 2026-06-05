@@ -15,25 +15,25 @@
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/adservice
+- name: adservice
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/cartservice
+- name: cartservice
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/checkoutservice
+- name: checkoutservice
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/currencyservice
+- name: currencyservice
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/emailservice
+- name: emailservice
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/frontend
+- name: frontend
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/loadgenerator
+- name: loadgenerator
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/paymentservice
+- name: paymentservice
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/productcatalogservice
+- name: productcatalogservice
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/recommendationservice
+- name: recommendationservice
   newTag: CONTAINER_IMAGES_TAG
-- name: us-central1-docker.pkg.dev/google-samples/microservices-demo/shippingservice
+- name: shippingservice
   newTag: CONTAINER_IMAGES_TAG

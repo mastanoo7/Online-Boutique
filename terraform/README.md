@@ -12,86 +12,82 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License. -->
 
-# Use Terraform to deploy Online Boutique on a GKE cluster
+# Use Terraform to create Amazon EKS infrastructure
 
-This page walks you through the steps required to deploy the [Online Boutique](https://github.com/GoogleCloudPlatform/microservices-demo) sample application on a [Google Kubernetes Engine (GKE)](https://cloud.google.com/kubernetes-engine) cluster using Terraform.
+This Terraform configuration creates the AWS infrastructure for Online Boutique: VPC, private and public subnets, an EKS cluster, an EKS managed node group, and optional Amazon ElastiCache for Redis.
+
+Application deployment is disabled by default. Build and push images to Amazon ECR with Skaffold or CodeBuild before deploying the Kubernetes workloads.
 
 ## Prerequisites
 
-1. [Create a new project or use an existing project](https://cloud.google.com/resource-manager/docs/creating-managing-projects#console) on Google Cloud, and ensure [billing is enabled](https://cloud.google.com/billing/docs/how-to/verify-billing-enabled) on the project.
+1. AWS account permissions for VPC, IAM, EKS, EC2, Elastic Load Balancing, and optional ElastiCache resources.
+1. Local tools: `terraform`, `aws`, `kubectl`, `docker`, and `skaffold`.
+1. AWS credentials configured for the target account.
 
-## Deploy the sample application
+## Create the EKS cluster
 
-1. Clone the Github repository.
-
-    ```bash
-    git clone https://github.com/GoogleCloudPlatform/microservices-demo.git
-    ```
-
-1. Move into the `terraform/` directory which contains the Terraform installation scripts.
-
-    ```bash
-    cd microservices-demo/terraform
-    ```
-
-1. Open the `terraform.tfvars` file and replace `<project_id_here>` with the [GCP Project ID](https://cloud.google.com/resource-manager/docs/creating-managing-projects?hl=en#identifying_projects) for the `gcp_project_id` variable.
-
-1. (Optional) If you want to provision a [Google Cloud Memorystore (Redis)](https://cloud.google.com/memorystore) instance, you can change the value of `memorystore = false` to `memorystore = true` in this `terraform.tfvars` file.
-
-1. Initialize Terraform.
-
-    ```bash
-    terraform init
-    ```
-
-1. See what resources will be created.
-
-    ```bash
-    terraform plan
-    ```
-
-1. Create the resources and deploy the sample.
-
-    ```bash
-    terraform apply
-    ```
-
-    1. If there is a confirmation prompt, type `yes` and hit Enter/Return.
-
-    Note: This step can take about 10 minutes. Do not interrupt the process.
-
-Once the Terraform script has finished, you can locate the frontend's external IP address to access the sample application.
-
-- Option 1:
-
-    ```bash
-    kubectl get service frontend-external | awk '{print $4}'
-    ```
-
-- Option 2: On Google Cloud Console, navigate to "Kubernetes Engine" and then "Services & Ingress" to locate the Endpoint associated with "frontend-external".
-
-## Clean up
-
-To avoid incurring charges to your Google Cloud account for the resources used in this sample application, either delete the project that contains the resources, or keep the project and delete the individual resources.
-
-To remove the individual resources created for by Terraform without deleting the project:
-
-1. Navigate to the `terraform/` directory.
-
-1. Set `deletion_protection` to `false` for the `google_container_cluster` resource (GKE cluster).
+1. Move into the `terraform/` directory.
 
    ```bash
-   # Uncomment the line: "deletion_protection = false"
-   sed -i "s/# deletion_protection/deletion_protection/g" main.tf
+   cd microservices-demo/terraform
+   ```
 
-   # Re-apply the Terraform to update the state
+1. Optionally update `terraform.tfvars`.
+
+   ```hcl
+   aws_region         = "us-east-1"
+   name               = "online-boutique"
+   cluster_version    = "1.30"
+   node_desired_size  = 3
+   deploy_application = false
+   ```
+
+1. Optional: replace the in-cluster Redis cache with Amazon ElastiCache for Redis.
+
+   ```hcl
+   elasticache = true
+   ```
+
+1. Initialize and apply Terraform.
+
+   ```bash
+   terraform init
+   terraform plan
    terraform apply
    ```
 
-1. Run the following command:
+## Build and deploy the application
 
-   ```bash
-   terraform destroy
-   ```
+From the repository root:
 
-   1. If there is a confirmation prompt, type `yes` and hit Enter/Return.
+```bash
+export AWS_REGION=us-east-1
+export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export ECR_REGISTRY=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+
+for image in emailservice productcatalogservice recommendationservice shippingservice checkoutservice paymentservice currencyservice cartservice frontend adservice loadgenerator; do
+  aws ecr describe-repositories --repository-names "online-boutique/${image}" --region ${AWS_REGION} >/dev/null 2>&1 \
+    || aws ecr create-repository --repository-name "online-boutique/${image}" --region ${AWS_REGION} >/dev/null
+done
+
+aws ecr get-login-password --region ${AWS_REGION} \
+  | docker login --username AWS --password-stdin ${ECR_REGISTRY}
+
+skaffold run --default-repo=${ECR_REGISTRY}/online-boutique
+```
+
+If you want Terraform to apply manifests instead, set `deploy_application = true` only after `filepath_manifest` points to manifests that resolve to images available from ECR.
+
+## Access the frontend
+
+```bash
+kubectl get service frontend-external -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+```
+
+Visit `http://FRONTEND_HOSTNAME` in a browser.
+
+## Clean up
+
+```bash
+terraform destroy
+```
